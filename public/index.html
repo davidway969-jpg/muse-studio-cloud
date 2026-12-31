@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Muse Studio Cloud — Muse 云电脑无限画布视频工作台</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- 顶部栏 -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="toggleSidebarBtn" class="btn-icon" title="展开/收起左侧项目列表">☰</button>
+        <div class="brand">
+          <span class="brand-icon">✦</span>
+          <span class="brand-name">Muse Studio</span>
+          <span class="brand-tag">云电脑版 · V3.1</span>
+        </div>
+      </div>
+
+      <!-- 五大工作区切换 -->
+      <nav class="view-tabs" aria-label="工作区切换">
+        <button class="view-tab" data-view="sop">🧭 SOP 工作流</button>
+        <button class="view-tab active" data-view="canvas">🗺 画布视图</button>
+        <button class="view-tab" data-view="assets">🧩 资产库 <span id="assetCountBadge" class="tab-badge">0</span></button>
+        <button class="view-tab" data-view="storyboard">📋 分镜表 <span id="shotCountBadge" class="tab-badge">0</span></button>
+        <button class="view-tab" data-view="preview">🎞 剪辑与音画</button>
+      </nav>
+
+      <div class="topbar-right">
+        <button id="syncCloudBtn" class="btn-icon" title="同步云电脑最新素材与工程状态">🔄</button>
+        <button id="undoBtn" class="btn-icon" title="撤销 (Ctrl+Z)" disabled>↶</button>
+        <button id="redoBtn" class="btn-icon" title="重做 (Ctrl+Y)" disabled>↷</button>
+        <span id="saveStatus" class="save-status">已保存</span>
+        <button id="cloudHubBtn" class="btn-secondary">☁ 素材箱</button>
+        <button id="skillsBtn" class="btn-secondary">📚 技能库 (29)</button>
+        <button id="settingsBtn" class="btn-secondary"><span id="modeDot" class="status-dot"></span>Muse 接口</button>
+        <button id="exportBtn" class="btn-primary">导出</button>
+      </div>
+    </header>
+
+    <!-- 左侧可折叠项目导航侧边栏 -->
+    <aside id="projectSidebar" class="project-sidebar">
+      <div class="sidebar-head">
+        <span>📁 我的项目</span>
+        <button id="collapseSidebarBtn" class="btn-icon" title="收起侧边栏">⟨</button>
+      </div>
+      <div class="sidebar-actions">
+        <button id="newProjectBtn" class="btn-primary" style="flex:1;justify-content:center;">＋ 新建项目</button>
+        <button id="openProjectsRootBtn" class="btn-secondary" title="打开云端素材箱（上传/下载/打包ZIP）">素材箱</button>
+      </div>
+      <div id="sidebarProjectList" class="sidebar-list"></div>
+      <div class="sidebar-foot">
+        <button id="openActiveDirBtn" class="btn-ghost" style="width:100%;justify-content:center;">📦 一键下载本项目 ZIP</button>
+      </div>
+    </aside>
+
+    <!-- 主内容区 -->
+    <div id="mainShell" class="main-shell">
+      <!-- ========== 视图 0：SOP 工作流（AI 生成 + 一键回填 + 离线引导 + 生图窗口） ========== -->
+      <section id="view-sop" class="workspace-view">
+        <div class="page-container">
+          <div class="page-header">
+            <div>
+              <h2>🧭 视频制作 SOP 工作流</h2>
+              <p class="muted">只需输入两三句初步想法 → 一键复制给 AI 生成标准框架 → 粘贴一键回填 → 自动建 D 盘全套归档目录。</p>
+            </div>
+            <div class="page-actions">
+              <button id="sopOpenFolderBtn" class="btn-secondary">📂 打开 D 盘目录</button>
+              <button id="sopSyncPromptsBtn" class="btn-primary">💾 同步提示词到 01_Prompts</button>
+            </div>
+          </div>
+
+          <div class="sop-steps">
+            <div class="sop-step active" data-goto="sop"><strong>① 想法 → 回填</strong><span>AI 扩写标准框架</span></div>
+            <div class="sop-step" data-goto="assets"><strong>② 生图与资产库</strong><span>锁角色/场景/道具</span></div>
+            <div class="sop-step" data-goto="storyboard"><strong>③ 分镜表细化</strong><span>首尾帧+视频+字幕</span></div>
+            <div class="sop-step" data-goto="canvas"><strong>④ 画布连线出片</strong><span>点＋连线/动态流</span></div>
+            <div class="sop-step" data-goto="preview"><strong>⑤ 音画合成审片</strong><span>BGM+原声+字幕</span></div>
+          </div>
+
+          <!-- 想法输入 + AI 生成指令 + 一键回填 -->
+          <div class="sop-card">
+            <div class="sop-card-head">
+              <h3>💡 想法输入 → 复制给 AI 生成 → 一键回填</h3>
+              <span class="muted">不需要联网配置 API，兼容任意 AI（Muse / Gemini / ChatGPT / DeepSeek）</span>
+            </div>
+
+            <label class="field">
+              <span><strong>第 1 步：</strong>用 2-3 句话写下你的初步想法（必填）</span>
+              <textarea id="ideaText" rows="3" placeholder="例如：我在现代书房滴下一滴墨，穿越到宋代临水亭偶遇苏轼，两人各写一幅墨宝论道，最后回到现代。"></textarea>
+            </label>
+
+            <div class="bible-actions">
+              <button id="copyAiPromptBtn" class="btn-primary">📋 复制给 AI 生成完整框架（固定 JSON 格式）</button>
+              <button id="planIdeaBtn" class="btn-secondary">📐 仅用本地离线规划</button>
+            </div>
+
+            <div class="backfill-box">
+              <div class="field">
+                <span><strong>第 2 步：</strong>把 AI 生成的回复整段粘贴到这里，一键回填（支持带 ```json 或纯 JSON）</span>
+                <textarea id="aiReplyPaste" rows="4" placeholder='将 AI 回复的 JSON 内容粘贴到这里，点击下方「一键回填」...'></textarea>
+              </div>
+              <div class="bible-actions">
+                <button id="backfillParseBtn" class="btn-primary">✨ 一键回填到表单并预览</button>
+                <button id="backfillCreateProjBtn" class="btn-secondary" disabled>🚀 用回填结果直接创建新项目（含D盘目录）</button>
+                <button id="backfillClearBtn" class="btn-ghost">清空粘贴框</button>
+              </div>
+              <div id="backfillSummary" class="idea-plan-box hidden"></div>
+            </div>
+
+            <div class="divider-line"></div>
+            <div class="muted" style="margin-bottom:2px;">以下字段会由「一键回填」自动填好，也可手工微调：</div>
+            <div class="grid-3">
+              <label class="field"><span>新项目名称</span><input id="ideaName" type="text" placeholder="如：清明踏青·水墨短片" /></label>
+              <label class="field"><span>题材风格</span><input id="ideaGenre" type="text" value="电影级真人写实 · 文化微电影" /></label>
+              <label class="field"><span>规划镜头数</span>
+                <select id="ideaShotCount">
+                  <option value="8">8 镜（约 40s 快节奏）</option>
+                  <option value="12">12 镜（约 1min 短视频）</option>
+                  <option value="15" selected>15 镜（标准故事结构）</option>
+                  <option value="20">20 镜（长叙事短片）</option>
+                </select>
+              </label>
+            </div>
+            <div class="grid-3">
+              <label class="field"><span>涉及角色（逗号分隔）</span><input id="ideaChars" type="text" placeholder="如：我, 苏轼" /></label>
+              <label class="field"><span>涉及场景（逗号分隔）</span><input id="ideaScenes" type="text" placeholder="如：现代书房, 临水主亭" /></label>
+              <label class="field"><span>关键道具（逗号分隔）</span><input id="ideaProps" type="text" placeholder="如：清水笔洗, 毛笔, 端砚" /></label>
+            </div>
+            <div class="bible-actions">
+              <button id="createIdeaProjectBtn" class="btn-primary">🚀 创建项目并自动建 D 盘子文件夹</button>
+            </div>
+            <div id="ideaPlanOutput" class="idea-plan-box hidden"></div>
+          </div>
+
+          <!-- 独立生图准备窗口 -->
+          <div class="sop-card">
+            <div class="sop-card-head">
+              <h3>🖼 当前项目生图准备窗口（角色 / 场景 / 道具资产地基）</h3>
+              <span class="muted">先锁定关键资产图，精细五官捏脸模块后续扩展</span>
+            </div>
+            <div id="sopImageGenList" class="sop-gen-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========== 视图 1：全要素无限画布视图 ========== -->
+      <section id="view-canvas" class="workspace-view active">
+        <aside class="tool-dock" aria-label="添加子模块">
+          <div class="dock-label">资产</div>
+          <button class="dock-btn" data-add-asset="character" title="新增角色模块 (C)"><span class="code-pill character">C</span><span>角色</span></button>
+          <button class="dock-btn" data-add-asset="scene" title="新增场景模块 (SC)"><span class="code-pill scene">SC</span><span>场景</span></button>
+          <button class="dock-btn" data-add-asset="prop" title="新增道具模块 (P)"><span class="code-pill prop">P</span><span>道具</span></button>
+          <div class="dock-divider"></div>
+          <div class="dock-label">音画</div>
+          <button class="dock-btn" data-add-asset="vo" title="新增对白/真人原声模块 (VO)"><span class="code-pill vo">VO</span><span>对白</span></button>
+          <button class="dock-btn" data-add-asset="bgm" title="新增背景音乐模块 (BGM)"><span class="code-pill bgm">BM</span><span>BGM</span></button>
+          <button class="dock-btn" data-add-asset="subtitle" title="新增字幕模块 (SUB)"><span class="code-pill subtitle">SB</span><span>字幕</span></button>
+          <button class="dock-btn" data-add-asset="fx" title="新增效果/动效模块 (FX)"><span class="code-pill fx">FX</span><span>效果</span></button>
+          <div class="dock-divider"></div>
+          <button id="dockAddShotBtn" class="dock-btn" title="新增分镜模块 (S)"><span class="code-pill shot">S</span><span>分镜</span></button>
+          <button id="autoLayoutBtn" class="dock-btn" title="智能排版对齐"><span>对齐</span></button>
+          <button id="fitViewBtn" class="dock-btn" title="全览 (Ctrl+0)"><span>全览</span></button>
+          <div class="dock-zoom">
+            <button id="zoomOutBtn" title="缩小">−</button>
+            <span id="zoomLabel">70%</span>
+            <button id="zoomInBtn" title="放大">＋</button>
+          </div>
+        </aside>
+
+        <!-- 连线模式悬浮提示条 -->
+        <div id="wireBanner" class="wire-banner hidden">
+          <span id="wireBannerText">正在连线…请点击任意分镜左侧「＋」或卡片完成接入</span>
+          <button id="cancelWireBtn" class="btn-ghost" style="color:#fff;">取消 (Esc)</button>
+        </div>
+
+        <div id="canvasViewport" class="canvas-viewport">
+          <div id="canvasWorld" class="canvas-world">
+            <svg id="edgesLayer" class="edges-layer" xmlns="http://www.w3.org/2000/svg"></svg>
+            <div id="nodesLayer" class="nodes-layer"></div>
+          </div>
+          <div class="canvas-hint">
+            点模块右侧「＋」或拖拽即可连线到分镜 · 选中分镜显示动态光流 · <strong>双击任意模块</strong>进入全要素大界面 · Ctrl+Z 撤销
+          </div>
+        </div>
+      </section>
+
+      <!-- ========== 视图 2：资产库 ========== -->
+      <section id="view-assets" class="workspace-view">
+        <div class="page-container">
+          <div class="page-header">
+            <div>
+              <h2>阶段一：全局资产与音画模块库（自动归档至 D 盘对应子文件夹）</h2>
+              <p class="muted" id="assetGateSummary">核心资产已锁定 0 / 0 项</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn-secondary" data-add-asset="character">＋ 角色 C</button>
+              <button class="btn-secondary" data-add-asset="scene">＋ 场景 SC</button>
+              <button class="btn-secondary" data-add-asset="prop">＋ 道具 P</button>
+              <button class="btn-secondary" data-add-asset="vo">＋ 对白 VO</button>
+              <button class="btn-secondary" data-add-asset="bgm">＋ BGM</button>
+              <button class="btn-secondary" data-add-asset="subtitle">＋ 字幕 SUB</button>
+              <button class="btn-secondary" data-add-asset="fx">＋ 效果 FX</button>
+            </div>
+          </div>
+          <div class="gate-bar">
+            <div class="gate-progress"><div id="assetGateFill" class="gate-fill" style="width:0%"></div></div>
+            <span class="muted">先锁定核心角色、场景与道具参考图（02_Assets），音画与效果模块可随时连线接入任意分镜。</span>
+          </div>
+          <div id="assetsGridWrap"></div>
+        </div>
+      </section>
+
+      <!-- ========== 视图 3：分镜表 ========== -->
+      <section id="view-storyboard" class="workspace-view">
+        <div class="page-container">
+          <details class="bible-card" open>
+            <summary class="bible-summary">
+              <span>🏛 全局地基：故事总文本、视觉风格、双阶提示词与全局约束</span>
+              <span class="muted">展开 / 收起</span>
+            </summary>
+            <div class="bible-body">
+              <label class="field"><span>故事总文本 / 完整剧本</span><textarea id="bibleStoryText" rows="3"></textarea></label>
+              <div class="grid-3">
+                <label class="field"><span>题材类型</span><input id="bibleGenre" type="text" /></label>
+                <label class="field"><span>视觉风格</span><input id="bibleStyle" type="text" /></label>
+                <label class="field"><span>光影色调基调</span><input id="bibleTone" type="text" /></label>
+              </div>
+              <div class="grid-2">
+                <label class="field"><span>全局视角与输出约束</span><input id="biblePov" type="text" /></label>
+                <label class="field"><span>全局画幅比例</span>
+                  <select id="bibleAspect">
+                    <option value="16:9">16:9 横屏电影</option>
+                    <option value="9:16">9:16 竖屏短剧</option>
+                    <option value="1:1">1:1 方形</option>
+                    <option value="4:3">4:3 经典</option>
+                  </select>
+                </label>
+              </div>
+              <label class="field"><span>全局禁用约束</span><textarea id="bibleNeg" rows="2"></textarea></label>
+              <div class="grid-2">
+                <label class="field"><span>① 精准第一提示词（静态基调）</span><textarea id="bibleStaticBase" rows="2"></textarea></label>
+                <label class="field"><span>② 最终动态提示词（全局动态）</span><textarea id="bibleDynamicBase" rows="2"></textarea></label>
+              </div>
+              <div class="bible-actions">
+                <button id="composeAllPromptsBtn" class="btn-primary">✨ 一键刷新全部分镜提示词</button>
+                <button id="exportScriptInlineBtn" class="btn-secondary">📝 导出指令包 (.md)</button>
+              </div>
+            </div>
+          </details>
+
+          <div class="page-header" style="margin-top:16px;">
+            <div>
+              <h2>分镜生产表（共 <span id="sbShotTotal">15</span> 镜，上传素材自动拷贝至 D 盘并加分镜前缀）</h2>
+              <p class="muted">每镜完整显示角色/场景/道具/首帧/尾帧/视频/对白/BGM/字幕/效果状态，支持双击或点「全屏详情」精修。</p>
+            </div>
+            <div class="page-actions">
+              <button id="addShotTableBtn" class="btn-primary">＋ 新增分镜</button>
+            </div>
+          </div>
+          <div id="storyboardList" class="storyboard-list"></div>
+        </div>
+      </section>
+
+      <!-- ========== 视图 4：剪辑预览 + 多轨音画 ========== -->
+      <section id="view-preview" class="workspace-view">
+        <div class="preview-layout">
+          <div class="preview-main">
+            <div class="preview-theater">
+              <div id="theaterStage" class="theater-stage"></div>
+              <div id="theaterSubtitleOverlay" class="subtitle-overlay hidden"></div>
+              <div class="theater-bar">
+                <div class="theater-left">
+                  <button id="thPrevBtn" class="btn-ghost">⏮ 上一镜</button>
+                  <button id="thPlayBtn" class="btn-primary">▶ 连播全部</button>
+                  <button id="thNextBtn" class="btn-ghost">⏭ 下一镜</button>
+                  <span id="thCounter" class="muted">S01 / 15</span>
+                </div>
+                <div class="theater-right">
+                  <button id="thFlagIssueBtn" class="btn-secondary">⚠ 标记需修改</button>
+                  <button id="thEditShotBtn" class="btn-primary">⤢ 打开全屏详情</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="multitrack-box">
+              <div class="track-row">
+                <span class="track-tag bgm">🎵 BGM 轨</span>
+                <span id="bgmName" class="track-name muted">未添加背景音乐（存入 05_Audio/BGM）</span>
+                <input id="bgmVolume" type="range" min="0" max="1" step="0.05" value="0.35" title="BGM 音量" style="width:90px;" />
+                <button id="uploadBgmBtn" class="btn-secondary">↑ 上传 BGM</button>
+                <button id="clearBgmBtn" class="btn-ghost">清空</button>
+              </div>
+              <div class="track-row">
+                <span class="track-tag vo">🎙 真人原声轨</span>
+                <span id="voName" class="track-name muted">当前镜未绑定原声（存入 05_Audio/VO）</span>
+                <button id="uploadShotVoBtn" class="btn-secondary">↑ 上传本镜原声</button>
+                <button id="uploadGlobalVoBtn" class="btn-ghost">↑ 全局旁白</button>
+              </div>
+              <div class="track-row">
+                <span class="track-tag sub">💬 字幕轨 (SRT)</span>
+                <input id="shotSubtitleInput" type="text" placeholder="编辑当前分镜字幕/台词（连播实时叠加显示）..." style="flex:1;" />
+                <button id="uploadSrtBtn" class="btn-secondary">↑ 导入 SRT</button>
+                <button id="exportSrtBtn" class="btn-primary">导出并存 D 盘 SRT</button>
+              </div>
+            </div>
+
+            <div class="theater-strip-wrap">
+              <div class="theater-strip-head">
+                <span>分镜流畅度检查条（点击任意分镜跳转预览）</span>
+                <span id="thSummary" class="muted">总时长 0s</span>
+              </div>
+              <div id="theaterStrip" class="theater-strip"></div>
+            </div>
+          </div>
+
+          <aside class="preview-side">
+            <h3>当前分镜检查单</h3>
+            <div id="theaterInspector" class="theater-inspector"></div>
+            <div class="preview-export-box">
+              <button id="cloudRenderMp4Btn" class="btn-primary" style="width:100%;justify-content:center;">🎬 云端 FFmpeg 合成 MP4</button>
+              <button id="prevWebmBtn" class="btn-secondary" style="width:100%;justify-content:center;">🎥 录制 WebM 样片</button>
+              <button id="prevFfmpegBtn" class="btn-ghost" style="width:100%;justify-content:center;">⚙ 导出 FFmpeg 合成脚本</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </div>
+
+    <!-- ========== 全新：双击分镜 → 全屏分镜详情工作台 ========== -->
+    <div id="shotDetailModal" class="modal hidden">
+      <div class="detail-shell">
+        <div class="detail-header">
+          <div class="detail-header-left">
+            <span id="sdCodeBadge" class="c-badge shot" style="font-size:13px;padding:4px 9px;">S01</span>
+            <input id="sdTitleInput" type="text" class="detail-title-input" />
+            <select id="sdNarrative"></select>
+            <select id="sdDuration"></select>
+            <select id="sdStatus"></select>
+          </div>
+          <div class="detail-header-right">
+            <button id="sdPrevBtn" class="btn-secondary">⟨ 上一镜</button>
+            <button id="sdNextBtn" class="btn-secondary">下一镜 ⟩</button>
+            <button id="sdDispatchBtn" class="btn-primary">🤖 派发Muse生成</button>
+            <button id="sdBundleBtn" class="btn-secondary">📦 打包投喂</button>
+            <button id="closeShotDetailBtn" class="btn-secondary" title="关闭 (Esc)">✕ 关闭</button>
+          </div>
+        </div>
+        <div id="shotDetailBody" class="detail-body"></div>
+      </div>
+    </div>
+
+    <!-- ========== 双击非分镜模块 → 模块详情弹窗 ========== -->
+    <div id="moduleDetailModal" class="modal hidden">
+      <div class="modal-card modal-md">
+        <div class="modal-header">
+          <h3 id="mdTitle">模块详情</h3>
+          <button id="closeModuleDetailBtn" class="btn-icon">✕</button>
+        </div>
+        <div id="moduleDetailBody" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- ========== 资产/元素快速锚定选择弹窗 ========== -->
+    <div id="anchorModal" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 id="anchorModalTitle">绑定元素</h3>
+          <button id="closeAnchorModalBtn" class="btn-icon">✕</button>
+        </div>
+        <div id="anchorModalBody" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- 技能库抽屉 -->
+    <aside id="skillsDrawer" class="drawer hidden">
+      <div class="drawer-header">
+        <div>
+          <h3>Muse 技能与工具库</h3>
+          <p class="muted">已从《Muse用法.md》提取 29 个 GitHub 地址</p>
+        </div>
+        <button id="closeSkillsBtn" class="btn-icon">✕</button>
+      </div>
+      <div class="drawer-controls">
+        <input id="skillSearch" type="text" placeholder="搜索工具、功能或编号..." />
+        <div id="skillFilters" class="filter-pills"></div>
+      </div>
+      <div id="skillsList" class="skills-list"></div>
+    </aside>
+
+    <!-- Muse 接口设置弹窗 -->
+    <div id="settingsModal" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>Muse 接口与工作模式设置</h3>
+          <button id="closeSettingsBtn" class="btn-icon">✕</button>
+        </div>
+        <div class="modal-body">
+          <label class="field"><span>工作模式</span>
+            <select id="cfgMode">
+              <option value="cloud_agent">Muse 云电脑原生联动（派发任务单 data/muse_task.json，推荐）</option>
+              <option value="manual">手工 / 网页版 Muse 桥接模式</option>
+              <option value="muse2api">本地 Muse2API / OpenAI 兼容接口</option>
+            </select>
+          </label>
+          <label class="field"><span>API Base URL</span><input id="cfgBaseUrl" type="text" placeholder="http://127.0.0.1:8000/v1" /></label>
+          <label class="field"><span>API Key</span><input id="cfgApiKey" type="password" placeholder="sk-..." /></label>
+          <div class="grid-2">
+            <label class="field"><span>生图模型</span><input id="cfgImageModel" type="text" /></label>
+            <label class="field"><span>生视频模型</span><input id="cfgVideoModel" type="text" /></label>
+          </div>
+          <label class="field"><span>文本模型</span><input id="cfgTextModel" type="text" /></label>
+        </div>
+        <div class="modal-footer"><button id="saveSettingsBtn" class="btn-primary">保存配置</button></div>
+      </div>
+    </div>
+
+    <!-- 导出弹窗 -->
+    <div id="exportModal" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-header"><h3>导出工程与成片</h3><button id="closeExportBtn" class="btn-icon">✕</button></div>
+        <div class="modal-body export-grid">
+          <button id="expJsonBtn" class="export-option"><strong>💾 工程 JSON</strong><span>保存全局地基、资产、分镜与音轨</span></button>
+          <button id="expMdBtn" class="export-option"><strong>📝 导演指令包 (.md)</strong><span>导出所有提示词与约束</span></button>
+          <button id="expSrtBtn" class="export-option"><strong>💬 字幕文件 (.srt)</strong><span>导出并自动存至 06_Subtitles</span></button>
+          <button id="expFfmpegBtn" class="export-option"><strong>⚙ FFmpeg 合成 (.ps1)</strong><span>合入视频、BGM、原声与字幕</span></button>
+          <button id="expWebmBtn" class="export-option"><strong>🎬 录制样片 (.webm)</strong><span>浏览器零依赖直接导出样片</span></button>
+          <button id="expSyncDirBtn" class="export-option"><strong>📦 下载整套工程 (.zip)</strong><span>把云电脑所有素材与提示词打包下载回本机</span></button>
+          <button id="expRenderMp4Btn" class="export-option"><strong>🎞 云端 FFmpeg 合成 MP4</strong><span>直接在 Muse 云电脑合成最终成片并下载</span></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========== 云端素材箱（本地批量拖拽上传 + 云端文件浏览器直接下载） ========== -->
+    <div id="cloudHubModal" class="modal hidden">
+      <div class="detail-shell" style="max-width:1060px;height:84vh;">
+        <div class="detail-header">
+          <div class="detail-header-left">
+            <span class="c-badge shot" style="font-size:12px;">☁ 云端素材箱</span>
+            <strong id="cloudHubProjName">当前项目</strong>
+            <span id="cloudHubCount" class="muted">0 个文件</span>
+          </div>
+          <div class="detail-header-right">
+            <button id="hubDownloadExportZipBtn" class="btn-secondary">📦 下载成片 ZIP</button>
+            <button id="hubDownloadAllZipBtn" class="btn-primary">📦 下载整套工程 ZIP</button>
+            <button id="hubRefreshBtn" class="btn-secondary">🔄 刷新列表</button>
+            <button id="closeCloudHubBtn" class="btn-secondary">✕ 关闭</button>
+          </div>
+        </div>
+        <div class="hub-body">
+          <div id="hubDropzone" class="hub-dropzone">
+            <div style="font-size:15px;font-weight:700;">⬆ 拖拽本地文件到这里，或点击下方按钮批量上传到云电脑</div>
+            <div class="muted">支持智能自动对号入座：含 <code>S01</code>~<code>S15</code> 的视频自动绑定对应分镜；与角色/场景/道具同名的图片自动绑定资产！</div>
+            <div class="hub-upload-controls">
+              <select id="hubCategorySelect">
+                <option value="auto">✨ 智能自动匹配（推荐：按文件名自动归类并绑定）</option>
+                <option value="assets">02_Assets（角色 / 场景 / 道具参考图）</option>
+                <option value="start">03_Keyframes/Start（首帧图）</option>
+                <option value="end">03_Keyframes/End（尾帧图）</option>
+                <option value="videos">04_Videos（分镜视频）</option>
+                <option value="bgm">05_Audio/BGM（背景音乐）</option>
+                <option value="vo">05_Audio/VO（真人原声）</option>
+                <option value="subtitles">06_Subtitles（字幕 SRT）</option>
+              </select>
+              <button id="hubPickFilesBtn" class="btn-primary">📂 选择本地文件（可多选）</button>
+            </div>
+            <div id="hubUploadLog" class="muted" style="font-size:11.5px;"></div>
+          </div>
+          <div id="hubFilesList" class="hub-files-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+    <audio id="bgmPlayer" loop></audio>
+    <audio id="voPlayer"></audio>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
